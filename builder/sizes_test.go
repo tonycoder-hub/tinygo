@@ -2,6 +2,8 @@ package builder
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -36,6 +38,32 @@ func TestTrimPathPackageSize(t *testing.T) {
 		if pkg != tc.pkg || file != tc.file {
 			t.Errorf("findPackagePath(%q) = %q, %q; want %q, %q", tc.path, pkg, file, tc.pkg, tc.file)
 		}
+	}
+}
+
+// Check that size reporting works for both 32-bit and 64-bit PE files.
+func TestLoadProgramSizePE(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(src, []byte("package main\n\nfunc main() {}\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, goarch := range []string{"386", "amd64"} {
+		t.Run(goarch, func(t *testing.T) {
+			exe := filepath.Join(dir, goarch+".exe")
+			cmd := exec.Command(filepath.Join(goenv.Get("GOROOT"), "bin", "go"), "build", "-ldflags=-w", "-o", exe, src)
+			cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH="+goarch, "CGO_ENABLED=0")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("go build: %v\n%s", err, out)
+			}
+			sizes, err := loadProgramSize(exe, nil)
+			if err != nil {
+				t.Fatal("could not read program size:", err)
+			}
+			if sizes.Code == 0 {
+				t.Error("expected non-zero code size")
+			}
+		})
 	}
 }
 

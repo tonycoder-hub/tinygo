@@ -685,7 +685,13 @@ func loadProgramSize(path string, packagePathMap map[string]string) (*programSiz
 		}
 
 		// Read COFF sections.
-		optionalHeader := file.OptionalHeader.(*pe.OptionalHeader64)
+		var imageBase uint64
+		switch header := file.OptionalHeader.(type) {
+		case *pe.OptionalHeader32:
+			imageBase = uint64(header.ImageBase)
+		case *pe.OptionalHeader64:
+			imageBase = header.ImageBase
+		}
 		for _, section := range file.Sections {
 			// For more information:
 			// https://docs.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_section_header
@@ -700,7 +706,7 @@ func loadProgramSize(path string, packagePathMap map[string]string) (*programSiz
 				// Debug sections, etc.
 				continue
 			}
-			address := uint64(section.VirtualAddress) + optionalHeader.ImageBase
+			address := uint64(section.VirtualAddress) + imageBase
 			if section.Characteristics&IMAGE_SCN_CNT_CODE != 0 {
 				// .text
 				sections = append(sections, memorySection{
